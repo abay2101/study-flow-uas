@@ -37,10 +37,6 @@ class _TaskListScreenState extends State<TaskListScreen> {
       context,
       MaterialPageRoute(builder: (_) => TaskDetailScreen(task: task)),
     );
-
-    if (mounted) {
-      await _refreshTasks();
-    }
   }
 
   void _onTasksChanged() {
@@ -57,7 +53,9 @@ class _TaskListScreenState extends State<TaskListScreen> {
   }
 
   void _loadTasks() {
-    _tasksFuture = _service.getTasks();
+    _tasksFuture = _service.getTasks().then(
+      (tasks) => tasks..sort(_compareDeadlines),
+    );
   }
 
   Future<void> _refreshTasks() async {
@@ -112,21 +110,20 @@ class _TaskListScreenState extends State<TaskListScreen> {
           task.title.toLowerCase().contains(query) ||
           task.course.toLowerCase().contains(query);
       return inThisPage && matchesSearch;
-    }).toList()..sort((a, b) {
-      final aDate = _parseDeadline(a.deadline);
-      final bDate = _parseDeadline(b.deadline);
-      if (aDate == null && bDate == null) return 0;
-      if (aDate == null) return 1;
-      if (bDate == null) return -1;
-      return aDate.compareTo(bDate);
-    });
+    }).toList();
+  }
+
+  int _compareDeadlines(Task a, Task b) {
+    final aDate = _parseDeadline(a.deadline);
+    final bDate = _parseDeadline(b.deadline);
+    if (aDate == null) return bDate == null ? 0 : 1;
+    if (bDate == null) return -1;
+    return aDate.compareTo(bDate);
   }
 
   Future<void> _toggleTask(Task task) async {
     try {
       await _service.toggleTaskStatus(task);
-      if (!mounted) return;
-      await _refreshTasks();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -202,8 +199,6 @@ class _TaskListScreenState extends State<TaskListScreen> {
     try {
       await _service.deleteTask(task.id!);
       if (!mounted) return;
-      await _refreshTasks();
-      if (!mounted) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Tugas berhasil dihapus.')));
@@ -231,24 +226,17 @@ class _TaskListScreenState extends State<TaskListScreen> {
 
     setState(() => _isDeleting = true);
     try {
-      for (final id in ids) {
-        await _service.deleteTask(id);
-      }
+      final deleted = await _service.deleteTasks(ids);
       if (!mounted) return;
       _cancelSelection();
-      await _refreshTasks();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${ids.length} tugas berhasil dihapus.')),
+        SnackBar(content: Text('$deleted tugas berhasil dihapus.')),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Sebagian tugas mungkin belum terhapus. Coba muat ulang.',
-          ),
-        ),
+        const SnackBar(content: Text('Gagal menghapus tugas yang dipilih.')),
       );
       await _refreshTasks();
     } finally {
@@ -276,15 +264,14 @@ class _TaskListScreenState extends State<TaskListScreen> {
 
     setState(() => _isDeleting = true);
     try {
-      for (final task in targets) {
-        if (task.id != null) await _service.deleteTask(task.id!);
-      }
+      final deleted = await _service.deleteTasks(
+        targets.map((task) => task.id).whereType<int>().toList(),
+      );
       if (!mounted) return;
       _cancelSelection();
-      await _refreshTasks();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${targets.length} tugas berhasil dihapus.')),
+        SnackBar(content: Text('$deleted tugas berhasil dihapus.')),
       );
     } catch (_) {
       if (!mounted) return;
@@ -308,6 +295,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
       floatingActionButton: widget.onAddTask == null || _selectionMode
           ? null
           : FloatingActionButton(
+              heroTag: null,
               onPressed: widget.onAddTask,
               tooltip: 'Tambah tugas',
               child: const Icon(Icons.add),
@@ -535,7 +523,6 @@ class _TaskListScreenState extends State<TaskListScreen> {
   }
 }
 
-
 class _TaskListCard extends StatelessWidget {
   final Task task;
   final String deadlineText;
@@ -584,10 +571,7 @@ class _TaskListCard extends StatelessWidget {
                   onChanged: (value) => onSelect(value ?? false),
                 )
               else
-                Checkbox(
-                  value: task.isCompleted,
-                  onChanged: (_) => onToggle(),
-                ),
+                Checkbox(value: task.isCompleted, onChanged: (_) => onToggle()),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

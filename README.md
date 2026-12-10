@@ -18,11 +18,19 @@ Anda dapat mengganti nama dan tema agar terasa seperti rumah, dan nyaman digunak
 - Mempertahankan data tugas dan preferensi secara lokal setelah aplikasi ditutup.
 Tidak perlu khawatir data hilang saat keluar, karena data akan disimpan lokal.
 
+## Fitur Tambahan UAS
+
+**Fokus · Pomodoro** membantu mahasiswa mengatur waktu fokus dan istirahat saat mengerjakan tugas. Buka **Beranda → Fokus · Pomodoro** untuk memberi nama sesi, mengatur durasi kerja dan istirahat, serta menambahkan catatan. Timer dapat dijeda, dilanjutkan, atau dihentikan.
+
+Satu putaran terdiri dari waktu kerja lalu istirahat. **Loop sesi** menambah putaran setelah putaran pertama. Nilai `0` menjalankan satu putaran dan nilai `1` menjalankan dua putaran.
+
+Buka **Riwayat** dari halaman Pomodoro untuk melihat status dan detail sesi yang tersimpan di perangkat.
+
 ## Teknologi dan Package
 
 - **Flutter** dan **Dart** untuk membangun aplikasi mobile.
-- **sqflite** untuk menyimpan data tugas terstruktur di SQLite lokal.
-- **shared_preferences** untuk menyimpan nama pengguna, tema, dan warna aksen.
+- **sqflite** untuk menyimpan data tugas dan riwayat sesi Pomodoro di SQLite lokal.
+- **shared_preferences** untuk menyimpan nama pengguna, tema, warna aksen, dan pengaturan durasi serta loop Pomodoro.
 - **path** untuk membantu membentuk lokasi berkas basis data.
 - **cupertino_icons** untuk ikon.
 

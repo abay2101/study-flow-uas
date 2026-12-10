@@ -1,4 +1,3 @@
-
 import 'package:sqflite/sqflite.dart';
 
 import '../database/database_helper.dart';
@@ -26,8 +25,7 @@ class TaskService {
 
     final rows = await db.query(
       'tasks',
-      where:
-          'is_completed = 0 AND deadline IS NOT NULL AND deadline >= ?',
+      where: 'is_completed = 0 AND deadline IS NOT NULL AND deadline >= ?',
       whereArgs: [todayString],
       orderBy: 'deadline ASC',
       limit: 3,
@@ -80,19 +78,26 @@ class TaskService {
     return result;
   }
 
-  Future<int> deleteTask(int id) async {
+  Future<int> deleteTask(int id) => deleteTasks([id]);
+
+  Future<int> deleteTasks(List<int> ids) async {
+    if (ids.isEmpty) return 0;
     final db = await _databaseHelper.database;
-
-    final result = await db.delete(
-      'tasks',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-
-    if (result > 0) {
-      TaskChangeNotifier.notifyChanged();
-    }
-
+    final result = await db.transaction((txn) async {
+      var deleted = 0;
+      // Keep each statement below SQLite's variable limit.
+      for (var offset = 0; offset < ids.length; offset += 500) {
+        final args = ids.skip(offset).take(500).toList();
+        final placeholders = List.filled(args.length, '?').join(', ');
+        deleted += await txn.delete(
+          'tasks',
+          where: 'id IN ($placeholders)',
+          whereArgs: args,
+        );
+      }
+      return deleted;
+    });
+    if (result > 0) TaskChangeNotifier.notifyChanged();
     return result;
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/task.dart';
+import '../services/pomodoro_controller.dart';
 import '../services/preferences_service.dart';
 import '../services/task_service.dart';
 import '../services/task_change_notifier.dart';
@@ -8,10 +9,14 @@ import 'task_detail_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final Future<void> Function() onSettings;
+  final Future<void> Function() onPomodoro;
+  final PomodoroController pomodoro;
   const DashboardScreen({
     super.key,
     required this.onAddTask,
     required this.onSettings,
+    required this.onPomodoro,
+    required this.pomodoro,
   });
 
   final Future<void> Function() onAddTask;
@@ -27,14 +32,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   late Future<String> _userNameFuture;
   late Future<int> _activeCountFuture;
   late Future<List<Task>> _upcomingTasksFuture;
-  Future<void> _handleAddTask() async {
-    await widget.onAddTask();
-
-    if (mounted) {
-      await _refreshDashboard();
-    }
-  }
-
   Future<void> _handleSettings() async {
     await widget.onSettings();
 
@@ -134,7 +131,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       floatingActionButton: FloatingActionButton(
-        onPressed: _handleAddTask,
+        heroTag: null,
+        onPressed: widget.onAddTask,
         tooltip: 'Tambah tugas',
         child: const Icon(Icons.add),
       ),
@@ -211,6 +209,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 },
               ),
 
+              const SizedBox(height: 18),
+
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: widget.onPomodoro,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: colors.primaryContainer,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.timer_outlined,
+                            color: colors.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Fokus · Pomodoro',
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 3),
+                              ListenableBuilder(
+                                listenable: widget.pomodoro,
+                                builder: (context, _) =>
+                                    ValueListenableBuilder<int>(
+                                      valueListenable:
+                                          widget.pomodoro.remaining,
+                                      builder: (context, seconds, _) => Text(
+                                        widget.pomodoro.isActive
+                                            ? '${widget.pomodoro.activeStatus} · ${formatPomodoroTime(seconds)}'
+                                            : 'Atur waktu fokus dan istirahat',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
               const SizedBox(height: 22),
 
               FutureBuilder<int>(
@@ -276,17 +339,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               const SizedBox(height: 28),
 
-              
-Align(
-  alignment: Alignment.centerLeft,
-  child: Text(
-    'Deadline terdekat',
-    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.bold,
-        ),
-  ),
-),
-
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Deadline terdekat',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
 
               const SizedBox(height: 8),
 
@@ -335,10 +395,6 @@ Align(
                                 builder: (_) => TaskDetailScreen(task: task),
                               ),
                             );
-
-                            if (mounted) {
-                              await _refreshDashboard();
-                            }
                           },
                         ),
                       );
@@ -401,86 +457,89 @@ class _TaskDeadlineCard extends StatelessWidget {
             ),
           ),
           child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              Icons.assignment_outlined,
-              color: colors.onPrimaryContainer,
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  task.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                  ),
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  task.course.isEmpty ? 'Umum' : task.course,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
+                child: Icon(
+                  Icons.assignment_outlined,
+                  color: colors.onPrimaryContainer,
                 ),
-                const SizedBox(height: 8),
-                Row(
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 13,
-                      color: colors.onSurfaceVariant,
+                    Text(
+                      task.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
                     ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        dateLabel,
-                        style: TextStyle(
-                          fontSize: 12,
+                    const SizedBox(height: 4),
+                    Text(
+                      task.course.isEmpty ? 'Umum' : task.course,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.calendar_today_outlined,
+                          size: 13,
                           color: colors.onSurfaceVariant,
                         ),
-                      ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            dateLabel,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                color: isOverdue
-                    ? colors.errorContainer
-                    : colors.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
               ),
-              child: Text(
-                deadlineLabel,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: isOverdue
-                      ? colors.onErrorContainer
-                      : colors.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isOverdue
+                        ? colors.errorContainer
+                        : colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    deadlineLabel,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: isOverdue
+                          ? colors.onErrorContainer
+                          : colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          ],
+            ],
           ),
         ),
       ),

@@ -1,7 +1,8 @@
-
 import 'package:flutter/material.dart';
 
+import '../services/pomodoro_controller.dart';
 import 'dashboard_screen.dart';
+import 'pomodoro_screen.dart';
 import 'settings_screen.dart';
 import 'task_form_screen.dart';
 import 'task_list_screen.dart';
@@ -26,26 +27,29 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 0;
+  final _pomodoro = PomodoroController();
+
+  @override
+  void dispose() {
+    _pomodoro.dispose();
+    super.dispose();
+  }
 
   late final List<Widget> _pages = [
     DashboardScreen(
       onAddTask: _openAddTask,
       onSettings: _openSettings,
+      onPomodoro: _openPomodoro,
+      pomodoro: _pomodoro,
     ),
-    TaskListScreen(
-      onAddTask: _openAddTask,
-    ),
-    const TaskListScreen(
-      completedOnly: true,
-    ),
+    TaskListScreen(onAddTask: _openAddTask),
+    const TaskListScreen(completedOnly: true),
   ];
 
   Future<void> _openAddTask() async {
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => const TaskFormScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const TaskFormScreen()),
     );
   }
 
@@ -67,14 +71,18 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
+  Future<void> _openPomodoro() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => PomodoroScreen(controller: _pomodoro)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: IndexedStack(
-          index: _selectedIndex,
-          children: _pages,
-        ),
+        child: IndexedStack(index: _selectedIndex, children: _pages),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
