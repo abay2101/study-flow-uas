@@ -572,6 +572,15 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
       children: [
+        if (_session.notificationMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _session.notificationMessage!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+          ),
         Align(
           child: Chip(
             avatar: Icon(

@@ -5,15 +5,22 @@ import 'package:flutter/widgets.dart';
 
 import '../models/pomodoro_session.dart';
 import 'pomodoro_service.dart';
+import 'pomodoro_notifications.dart';
 
 class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
-  PomodoroController({PomodoroService? service, DateTime Function()? now})
-    : _service = service ?? PomodoroService(),
-      _now = now ?? DateTime.now {
+  PomodoroController({
+    PomodoroService? service,
+    DateTime Function()? now,
+    PomodoroNotifications? notifications,
+  }) : _service = service ?? PomodoroService(),
+       _notifications = notifications ?? PomodoroNotifications.instance,
+       _now = now ?? DateTime.now {
     WidgetsBinding.instance.addObserver(this);
   }
 
   final PomodoroService _service;
+  final PomodoroNotifications _notifications;
+  String? notificationMessage;
   final DateTime Function() _now;
   final _remaining = ValueNotifier<int>(0);
   final _historyRevision = ValueNotifier<int>(0);
@@ -79,6 +86,8 @@ class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     try {
       await _initialize();
+      notificationMessage = await _notifications.prepare();
+      if (_disposed) return;
       final now = _now();
       final session = PomodoroSession(
         name: name,
@@ -103,6 +112,7 @@ class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
       _remaining.value = _phaseSeconds;
       _startTicker();
       _historyRevision.value++;
+      await _scheduleNotifications();
     } finally {
       _saving = false;
       if (!_disposed) notifyListeners();
@@ -115,6 +125,23 @@ class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
       const Duration(seconds: 1),
       (_) => unawaited(_tick()),
     );
+  }
+
+  Future<void> _scheduleNotifications() async {
+    if (!isActive || _deadline == null) return;
+    final message = await _notifications.replace(
+      buildPomodoroReminders(
+        name: sessionName,
+        deadline: _deadline!,
+        isWork: _isWork,
+        currentRound: _currentRound,
+        roundCount: roundCount,
+        workSeconds: _session!.workSeconds,
+        restSeconds: _session!.restSeconds,
+      ),
+    );
+    notificationMessage = message;
+    if (!_disposed) notifyListeners();
   }
 
   int _wholeSeconds(Duration duration) =>
@@ -156,6 +183,7 @@ class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
     if (isPaused) {
       _deadline = _now().add(_pausedTime);
       _startTicker();
+      unawaited(_scheduleNotifications());
     } else {
       unawaited(_tick());
       if (!isActive || _saving) return;
@@ -167,6 +195,7 @@ class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
       _remaining.value = _wholeSeconds(_pausedTime);
       _deadline = null;
       _ticker?.cancel();
+      unawaited(_notifications.cancelPending());
       unawaited(_saveProgress());
     }
     if (!_disposed) notifyListeners();
@@ -202,6 +231,9 @@ class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
       _notesDebounce?.cancel();
       _deadline = null;
       _finalStatus = status;
+      // Let Android deliver the final reminder even if its alarm dispatch is
+      // slightly later than this foreground tick.
+      if (status != 'completed') await _notifications.cancelPending();
       _historyRevision.value++;
     } catch (error) {
       debugPrint('Gagal menyimpan hasil Pomodoro: $error');
@@ -246,6 +278,7 @@ class PomodoroController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _notesDebounce?.cancel();
+    unawaited(_notifications.cancelPending());
     _remaining.dispose();
     _historyRevision.dispose();
     super.dispose();

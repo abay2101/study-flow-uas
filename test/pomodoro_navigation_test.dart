@@ -5,13 +5,50 @@ import 'package:study_flow/models/pomodoro_session.dart';
 import 'package:study_flow/screens/pomodoro_screen.dart';
 import 'package:study_flow/services/pomodoro_controller.dart';
 import 'package:study_flow/services/pomodoro_service.dart';
+import 'package:study_flow/services/pomodoro_notifications.dart';
 
 void main() {
+  testWidgets(
+    'Denied reminders keep the timer usable and stop cancels alarms',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final reminders = _ReminderStore()
+        ..message =
+            'Notifikasi tidak diizinkan. Timer tetap berjalan tanpa pengingat.';
+      final controller = PomodoroController(
+        service: _SessionStore(),
+        notifications: reminders,
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: PomodoroScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      await controller.start(
+        name: 'Belajar',
+        workMinutes: 1,
+        restMinutes: 1,
+        additionalLoops: 0,
+        notes: '',
+      );
+      await tester.pumpAndSettle();
+      expect(controller.isActive, isTrue);
+      expect(find.text(reminders.message!), findsOneWidget);
+      await controller.stop();
+      await tester.pumpAndSettle();
+      expect(controller.finalStatus, 'interrupted');
+      expect(reminders.cancellations, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
   testWidgets('Both minute wheels raise the selected number after scrolling', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final controller = PomodoroController(service: _SessionStore());
+    final controller = PomodoroController(
+      service: _SessionStore(),
+      notifications: _ReminderStore(),
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(home: PomodoroScreen(controller: controller)),
@@ -63,7 +100,12 @@ void main() {
       });
       var now = DateTime(2026);
       final service = _SessionStore();
-      final controller = PomodoroController(service: service, now: () => now);
+      final reminders = _ReminderStore();
+      final controller = PomodoroController(
+        service: service,
+        now: () => now,
+        notifications: reminders,
+      );
       addTearDown(controller.dispose);
       final rounds = additionalLoops + 1;
 
@@ -109,6 +151,11 @@ void main() {
       }
 
       expect(controller.isActive, isFalse);
+      expect(reminders.plans.single.length, rounds * 2);
+      expect(
+        reminders.cancellations,
+        0,
+      ); // Do not erase the final Android alarm.
       expect(service.session?.roundCount, rounds);
       expect(service.session?.completedWorkSeconds, rounds * 60);
       expect(service.session?.completedRestSeconds, rounds * 60);
@@ -128,7 +175,12 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     var now = DateTime(2026);
     final service = _SessionStore();
-    final controller = PomodoroController(service: service, now: () => now);
+    final reminders = _ReminderStore();
+    final controller = PomodoroController(
+      service: service,
+      now: () => now,
+      notifications: reminders,
+    );
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -184,8 +236,11 @@ void main() {
     now = now.add(const Duration(minutes: 2));
     await tester.pump(const Duration(seconds: 2));
     expect(controller.remaining.value, 45);
+    expect(reminders.cancellations, 1);
 
     controller.togglePause();
+    expect(reminders.plans.length, 2);
+    expect(reminders.plans.last.first.at, now.add(const Duration(seconds: 45)));
     now = now.add(const Duration(minutes: 2));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -195,6 +250,24 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+}
+
+class _ReminderStore extends PomodoroNotifications {
+  String? message;
+  final plans = <List<PomodoroReminder>>[];
+  int cancellations = 0;
+  @override
+  Future<String?> prepare() async => message;
+  @override
+  Future<String?> replace(List<PomodoroReminder> reminders) async {
+    plans.add(reminders);
+    return message;
+  }
+
+  @override
+  Future<void> cancelPending() async {
+    cancellations++;
+  }
 }
 
 class _SessionStore extends PomodoroService {

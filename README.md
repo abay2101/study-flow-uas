@@ -26,6 +26,18 @@ Satu putaran terdiri dari waktu kerja lalu istirahat. **Loop sesi** menambah put
 
 Buka **Riwayat** dari halaman Pomodoro untuk melihat status dan detail sesi yang tersimpan di perangkat.
 
+### Notifikasi lokal Pomodoro (Android)
+
+Saat memulai sesi, aplikasi meminta izin notifikasi dan, jika diperlukan, izin **Alarm & pengingat** untuk pengingat tepat waktu. Notifikasi memberitahukan akhir fokus, akhir istirahat, dan akhir seluruh sesi. Akhir istirahat terakhir digabung dengan pemberitahuan sesi selesai.
+
+Semua akhir fase dijadwalkan melalui Android sehingga tidak bergantung pada timer Dart yang berjalan di latar belakang. Jeda dan hentikan membatalkan pengingat yang masih menunggu; lanjut menjadwalkan ulang berdasarkan sisa waktu. Jika izin notifikasi ditolak atau penjadwalan gagal, timer tetap dapat digunakan dan menampilkan pesan. Jika izin alarm tepat waktu ditolak, pengingat menggunakan jadwal perkiraan dan dapat terlambat.
+
+Jika izin Alarm & pengingat aktif, akhir fase menggunakan mode `alarmClock` untuk alarm yang waktunya penting bagi pengguna. Android dapat menampilkan indikator alarm berikutnya. Mode ini dipilih setelah pengukuran pada OPPO CPH2695 menemukan keterlambatan pada mode `exactAllowWhileIdle`; hasil ketepatan waktu tetap perlu diuji pada perangkat yang digunakan.
+
+Timer aktif belum dipulihkan setelah proses aplikasi dihentikan atau perangkat dimulai ulang. Saat aplikasi dibuka kembali, jadwal lama dibersihkan dan sesi sebelumnya ditandai Terhenti melalui mekanisme riwayat yang sudah ada. Jangan gunakan force-stop untuk menguji kondisi latar belakang; cukup kembali ke layar utama HP.
+
+Pengujian di HP: jalankan fokus/istirahat masing-masing 1 menit, coba loop 0 dan 1, pindahkan aplikasi ke latar belakang, periksa pengingat tiap fase, kemudian uji jeda/lanjut, hentikan, dan izin ditolak. Periksa juga tugas, pengaturan, serta riwayat setelah aplikasi dibuka ulang. Kemunculan notifikasi dan ketepatan waktunya perlu diverifikasi pada perangkat Android.
+
 ## Teknologi dan Package
 
 - **Flutter** dan **Dart** untuk membangun aplikasi mobile.
@@ -33,6 +45,8 @@ Buka **Riwayat** dari halaman Pomodoro untuk melihat status dan detail sesi yang
 - **shared_preferences** untuk menyimpan nama pengguna, tema, warna aksen, dan pengaturan durasi serta loop Pomodoro.
 - **path** untuk membantu membentuk lokasi berkas basis data.
 - **cupertino_icons** untuk ikon.
+- **flutter_local_notifications** untuk izin dan penjadwalan notifikasi lokal Android.
+- **timezone** untuk mengubah waktu akhir fase menjadi waktu absolut pada jadwal notifikasi.
 
 Operasi pembacaan dan penyimpanan menggunakan `Future`, `async`, dan `await`. Tampilan menunggu hasil operasi tersebut dan menampilkan indikator proses atau pesan kesalahan saat diperlukan.
 

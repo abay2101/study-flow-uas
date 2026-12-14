@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'screens/main_screen.dart';
 import 'services/preferences_service.dart';
+import 'services/pomodoro_notifications.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A relaunched app marks the previous in-memory timer as interrupted.
+  await PomodoroNotifications.instance.cancelPending();
   runApp(const StudyFlowApp());
 }
 
